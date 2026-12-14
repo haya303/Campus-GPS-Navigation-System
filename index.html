@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campus GPS Navigation</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body {
+      margin: 0;
+      background: #12151c;
+      color: #f1f5f9;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 360px;
+      background: #1b202c;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      border-right: 1px solid #2d3548;
+      overflow-y: auto;
+    }
+    h2 { margin: 0 0 4px; font-size: 20px; color: #38bdf8; }
+    label { font-size: 13px; color: #cbd5e1; display: block; margin-bottom: 5px; }
+    select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      font-size: 14px;
+    }
+    select { background: #0f172a; color: #f8fafc; }
+    button {
+      background: #0284c7;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      border: none;
+      margin-top: 4px;
+    }
+    button:hover { background: #0369a1; }
+    button.secondary {
+      background: #334155;
+      font-size: 12px;
+      padding: 8px;
+    }
+    button.secondary.active { background: #16a34a; }
+    .summary {
+      background: #0f172a;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #2d3548;
+      font-size: 14px;
+    }
+    .directions {
+      background: #0f172a;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #2d3548;
+      flex: 1;
+      overflow-y: auto;
+    }
+    .directions h3 { margin: 0 0 8px; font-size: 15px; color: #93c5fd; }
+    .directions ol { margin: 0; padding-left: 18px; line-height: 1.6; font-size: 13.5px; }
+    .map-area {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: #0b0e14;
+    }
+    .map-container {
+      position: relative;
+      max-width: 100%;
+      max-height: 100%;
+      display: inline-block;
+    }
+    #mapImage {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100vh - 32px);
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    }
+    #routeCanvas {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .coord-box {
+      font-size: 12px;
+      color: #86efac;
+      background: #052e16;
+      padding: 8px;
+      border-radius: 6px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h2>Campus GPS</h2>
+
+    <div>
+      <label for="startSelect">Starting Place</label>
+      <select id="startSelect"></select>
+    </div>
+
+    <div>
+      <label for="endSelect">Destination Place</label>
+      <select id="endSelect"></select>
+    </div>
+
+    <button id="findBtn">Find Shortest Path</button>
+
+    <div class="summary" id="summaryBox">
+      Select starting and destination places to view route.
+    </div>
+
+    <div class="directions">
+      <h3>Step-by-step Directions</h3>
+      <ol id="directionsList"></ol>
+    </div>
+
+    <button class="secondary" id="pickCoordBtn">Pick (X, Y) Coordinates on Map</button>
+    <div class="coord-box" id="coordBox"></div>
+  </div>
+
+  <div class="map-area">
+    <div class="map-container" id="mapContainer">
+      <img id="mapImage" src="/campus-map.jpg" alt="Campus Map" />
+      <canvas id="routeCanvas"></canvas>
+    </div>
+  </div>
+
+  <script>
+    let allNodes = [];
+    let currentRoute = null;
+    let pickMode = false;
+
+    const startSelect = document.getElementById("startSelect");
+    const endSelect = document.getElementById("endSelect");
+    const findBtn = document.getElementById("findBtn");
+    const summaryBox = document.getElementById("summaryBox");
+    const directionsList = document.getElementById("directionsList");
+    const mapImage = document.getElementById("mapImage");
+    const canvas = document.getElementById("routeCanvas");
+    const ctx = canvas.getContext("2d");
+    const pickCoordBtn = document.getElementById("pickCoordBtn");
+    const coordBox = document.getElementById("coordBox");
+
+    function resizeCanvas() {
+      canvas.width = mapImage.clientWidth;
+      canvas.height = mapImage.clientHeight;
+      drawScene();
+    }
+
+    function drawScene() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      allNodes.forEach((n) => {
+       // if (n.name.toLowerCase().startsWith("wp ")) return;
+
+        const px = (n.x / 100) * canvas.width;
+        const py = (n.y / 100) * canvas.height;
+
+        ctx.beginPath();
+        ctx.arc(px, py, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#0f172a";
+        ctx.stroke();
+
+        ctx.font = "bold 12px Arial";
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "rgba(0,0,0,0.75)";
+        ctx.lineWidth = 3;
+        ctx.strokeText(n.name, px + 9, py + 4);
+        ctx.fillText(n.name, px + 9, py + 4);
+      });
+
+      if (currentRoute && currentRoute.path && currentRoute.path.length > 1) {
+        ctx.beginPath();
+        currentRoute.path.forEach((pt, idx) => {
+          const px = (pt.x / 100) * canvas.width;
+          const py = (pt.y / 100) * canvas.height;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.strokeStyle = "#f97316";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+
+        const first = currentRoute.path[0];
+        const last = currentRoute.path[currentRoute.path.length - 1];
+        [
+          { pt: first, color: "#22c55e" },
+          { pt: last, color: "#ef4444" }
+        ].forEach(({ pt, color }) => {
+          const px = (pt.x / 100) * canvas.width;
+          const py = (pt.y / 100) * canvas.height;
+          ctx.beginPath();
+          ctx.arc(px, py, 8, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+        });
+      }
+    }
+
+    async function loadNodes() {
+      try {
+        const res = await fetch("/api/nodes");
+        const data = await res.json();
+        allNodes = data.nodes || [];
+
+        startSelect.innerHTML = "";
+        endSelect.innerHTML = "";
+
+        allNodes.forEach((n) => {
+          if (n.name.toLowerCase().startsWith("wp ")) return;
+
+          const opt1 = document.createElement("option");
+          opt1.value = n.id;
+          opt1.textContent = n.name;
+          startSelect.appendChild(opt1);
+
+          const opt2 = document.createElement("option");
+          opt2.value = n.id;
+          opt2.textContent = n.name;
+          endSelect.appendChild(opt2);
+        });
+
+        if (allNodes.length > 1) {
+          endSelect.value = allNodes[1].id;
+        }
+        drawScene();
+      } catch (err) {
+        summaryBox.textContent = "Could not connect to C++ server.";
+      }
+    }
+
+    async function findRoute() {
+      const start = startSelect.value;
+      const target = endSelect.value;
+      try {
+        const res = await fetch(`/api/route?start=${start}&target=${target}`);
+        const data = await res.json();
+
+        directionsList.innerHTML = "";
+        if (data.error) {
+          summaryBox.textContent = data.error;
+          currentRoute = null;
+          drawScene();
+          return;
+        }
+
+        currentRoute = data;
+        const pathNames = data.path
+          .filter((p) => !p.name.toLowerCase().startsWith("wp "))
+          .map((p) => p.name)
+          .join(" -> ");
+
+        summaryBox.innerHTML = `
+          <div><strong>Path:</strong> ${pathNames}</div>
+          <div style="margin-top:6px;"><strong>Total Distance:</strong> ${data.totalDistance} ${data.unit}</div>
+        `;
+
+        (data.directions || []).forEach((step) => {
+          const li = document.createElement("li");
+          li.textContent = step;
+          directionsList.appendChild(li);
+        });
+
+        drawScene();
+      } catch (err) {
+        summaryBox.textContent = "Error fetching route from C++ server.";
+      }
+    }
+
+    pickCoordBtn.addEventListener("click", () => {
+      pickMode = !pickMode;
+      pickCoordBtn.classList.toggle("active", pickMode);
+      coordBox.style.display = pickMode ? "block" : "none";
+      coordBox.textContent = pickMode
+        ? "Click anywhere on the map image to get X and Y percentages."
+        : "";
+    });
+
+    mapImage.addEventListener("click", (e) => {
+      if (!pickMode) return;
+      const rect = mapImage.getBoundingClientRect();
+      const xPct = (((e.clientX - rect.left) / rect.width) * 100).toFixed(1);
+      const yPct = (((e.clientY - rect.top) / rect.height) * 100).toFixed(1);
+      coordBox.textContent = `Coordinates -> X: ${xPct}  Y: ${yPct}`;
+    });
+
+    findBtn.addEventListener("click", findRoute);
+    window.addEventListener("resize", resizeCanvas);
+    mapImage.addEventListener("load", resizeCanvas);
+
+    if (mapImage.complete && mapImage.naturalWidth > 0) {
+      resizeCanvas();
+    }
+
+    loadNodes();
+  </script>
+</body>
+</html>

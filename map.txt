@@ -1,0 +1,47 @@
+UNIT FT
+
+NODES 18
+0 Main_Gate 63.8 90.5
+1 Business 20.9 36.8
+2 Dentistry 23.1 14.5
+3 Engineering 30.6 40.3
+4 Art 44.4 45.7
+5 Computing 71.7 50.6
+6 Nursing 51.3 47.2
+7 Pharmacy 74.2 67.2
+8 Physical_Therapy_MAIN 33.0 61.4
+9 Physical_Therapy_backdoor 15.9 48.6
+10 Second_Gate 6.2 39.4
+11 wp_Main_Junction 63.8 73.5
+12 wp_Center_Road 53.8 55.0
+13 wp_West_Road 13.5 42.0
+14 wp_North_West 24.5 40.1
+15 wp_path 12.0 28.7
+16 wp_South_West_Corner 12.5 73.5
+17 wp_South_Mid 45.0 73.5
+
+EDGES 24
+0 11 170.0 straight
+11 7 125.0 turn_right
+11 12 210.0 turn_left
+11 17 185.0 turn_left
+17 16 320.0 straight
+17 8 155.0 turn_right
+16 13 315.0 straight
+13 10 80.0 turn_left
+13 9 70.0 turn_right
+13 14 115.0 turn_right
+13 15 135.0 straight
+15 1 115.0 turn_right
+15 2 180.0 bear_slightly_right
+14 1 65.0 bear_slightly_left
+14 3 60.0 turn_right
+14 4 195.0 bear_slightly_right
+12 6 80.0 straight
+12 5 185.0 turn_right
+12 4 130.0 turn_left
+4  6 70.0 straight
+6  5 180.0 straight
+10 1 130.0 straight
+10 3 160.0 straight
+3  4 115.0 straight 
